@@ -1,0 +1,176 @@
+const { Sequelize, DataTypes } = require("sequelize");
+const sequelize = require("../config/db");
+
+// Import models
+const User = require("../models/User");
+const Role = require("../models/Role");
+const Otp = require("../models/Otp");
+const ServiceProvider = require("../models/ServiceProvider");
+const Gharbeti = require("../models/Gharbeti");
+const RoomImages = require("../models/RoomImages");
+
+
+const Service = require("../models/Services");
+const Subcategory = require("../models/Subcategory");
+const Package = require("../models/package");
+
+const ServiceProviderService = require("../models/ServiceProviderService");
+const ServiceDocument = require("../models/ServiceDocument");
+const ServiceImages = require("../models/ServiceImages");
+const ServiceLocation = require("../models/Location");
+const ServiceSchedules = require("../models/Schedule");
+
+
+
+
+const KycImages = require("../models/kycImages");
+const Kyc = require("../models/Kyc");
+const Room = require("../models/Room");
+
+const Booking = require("../models/Booking");
+
+const Bid = require("../models/Bid");
+
+
+
+
+
+
+
+
+
+const UserRole = sequelize.define("UserRole", {}, { timestamps: false, tableName: "UserRole" });
+
+
+
+
+
+User.belongsToMany(Role, { through: UserRole });
+Role.belongsToMany(User, { through: UserRole });
+
+// ===== User -> Otp (One-to-Many) =====
+// User.hasMany(Otp, { foreignKey: "userId" });
+// Otp.belongsTo(User, { foreignKey: "userId" });
+
+// ===== User -> ServiceProvider (One-to-Many) =====
+User.hasMany(ServiceProvider, { foreignKey: "userId" });
+ServiceProvider.belongsTo(User, { foreignKey: "userId" });
+
+// ===== User -> Gharbeti (One-to-Many) =====
+User.hasMany(Gharbeti, { foreignKey: "userId" });
+Gharbeti.belongsTo(User, { foreignKey: "userId" });
+
+
+
+
+Service.hasMany(Subcategory, { foreignKey: "serviceId" });
+Subcategory.belongsTo(Service, { foreignKey: "serviceId" });
+
+ServiceProviderService.hasMany(Package, { foreignKey: "serviceProviderServiceId" });
+Package.belongsTo(ServiceProviderService, { foreignKey: "serviceProviderServiceId" });
+
+// ===== Subcategory -> Package (One-to-Many) =====
+// Subcategory.hasMany(Package, { foreignKey: "subcategoryId" });
+// Package.belongsTo(Subcategory, { foreignKey: "subcategoryId" });
+
+// ===== ServiceProvider -> ServiceProviderService (One-to-Many) =====
+ServiceProvider.hasMany(ServiceProviderService, { foreignKey: "serviceProviderId" });
+ServiceProviderService.belongsTo(ServiceProvider, { foreignKey: "serviceProviderId" });
+
+// ===== ServiceProviderService -> Service & Subcategory =====
+ServiceProviderService.belongsTo(Service, { foreignKey: "serviceId" });
+Service.hasMany(ServiceProviderService, { foreignKey: "serviceId" });
+
+// ServiceProviderService.belongsTo(Subcategory, { foreignKey: "subcategoryId", allowNull: true });
+// Subcategory.hasMany(ServiceProviderService, { foreignKey: "subcategoryId" });
+
+// ===== ServiceProviderService -> Package (optional, if service is a package) =====
+// ===== ServiceProviderService -> Documents & Images =====
+ServiceProviderService.hasMany(ServiceDocument, { foreignKey: "serviceProviderServiceId" });
+ServiceDocument.belongsTo(ServiceProviderService, { foreignKey: "serviceProviderServiceId" });
+
+ServiceProviderService.hasMany(ServiceImages, { foreignKey: "serviceProviderServiceId" });
+ServiceImages.belongsTo(ServiceProviderService, { foreignKey: "serviceProviderServiceId" });
+
+// ===== ServiceProviderService -> Location =====
+ServiceProviderService.hasMany(ServiceLocation, { foreignKey: "serviceProviderServiceId" });
+ServiceLocation.belongsTo(ServiceProviderService, { foreignKey: "serviceProviderServiceId" });
+
+// ===== ServiceProviderService -> Schedule =====
+ServiceProviderService.hasMany(ServiceSchedules, { foreignKey: "serviceProviderServiceId" });
+ServiceSchedules.belongsTo(ServiceProviderService, { foreignKey: "serviceProviderServiceId" });
+
+// ===== KYC -> KycImages =====
+Kyc.hasMany(KycImages, { foreignKey: "kycId" });
+KycImages.belongsTo(Kyc, { foreignKey: "kycId" });
+
+// ===== User -> KYC =====
+User.hasOne(Kyc, { foreignKey: "userId" });
+Kyc.belongsTo(User, { foreignKey: "userId" });
+
+Room.hasMany(RoomImages, { foreignKey: "roomId" });
+RoomImages.belongsTo(Room, { foreignKey: "roomId" });
+
+Gharbeti.hasMany(Room, { foreignKey: "gharbetiId" });
+Room.belongsTo(Gharbeti, { foreignKey: "gharbetiId" });
+
+
+// booking relation with bids, serviceprovider and users
+
+
+Booking.belongsTo(User, { foreignKey: "userId" });
+User.hasMany(Booking, { foreignKey: "userId" });
+
+ServiceSchedules.hasMany(Booking, { foreignKey: "serviceScheduleId" });
+Booking.belongsTo(ServiceSchedules, { foreignKey: "serviceScheduleId" });
+
+Booking.belongsTo(ServiceProviderService, { foreignKey: "serviceProviderServiceId" });
+ServiceProviderService.hasMany(Booking, { foreignKey: "serviceProviderServiceId" });
+
+
+Booking.hasMany(Bid, { foreignKey: "bookingId" });
+Bid.belongsTo(Booking, { foreignKey: "bookingId" });
+
+
+Package.hasMany(Booking, { foreignKey: "packageId" });
+Booking.belongsTo(Package,{foreignKey:"packageId"});
+
+
+
+
+
+
+
+// ================= Sync Database =================
+const syncDatabase = async () => {
+  try {
+    await sequelize.authenticate();
+    console.log("✅ Database connected");
+    await sequelize.sync({ alter:  false});
+    console.log("✅ Database synced");
+  } catch (err) {
+    console.error("❌ Database sync error:", err.message);
+  }
+};
+
+syncDatabase();
+
+module.exports = {
+  sequelize,
+  User,
+  Role,
+  Otp,
+  ServiceProvider,
+  Gharbeti,
+  RoomImages,
+  Service,
+  Subcategory,
+  Package,
+  ServiceProviderService,
+  ServiceDocument,
+  ServiceImages,
+  ServiceLocation,
+  ServiceSchedules,
+  Kyc,
+  KycImages,
+};
