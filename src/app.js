@@ -72,6 +72,11 @@ app.use("/api/packages",packageRoute);
 // bid routes
 
 app.use("/api/bids",bidRoutes)
+
+
+// Address Routes
+const addressRoutes = require('./routes/address.route');
+app.use('/api/address', addressRoutes);
 app.use(errorHandler)
 
 

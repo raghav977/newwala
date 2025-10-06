@@ -19,6 +19,10 @@ const initBidSocket = (io) => {
 
     // Place a bid
     socket.on("place-bid", async ({ bookingId, bidAmount, userId }) => {
+      if (!bookingId || !bidAmount || !userId) {
+        console.log("Invalid bid data received");
+        return socket.emit("error", { message: "Invalid bid data" });
+      }
       try {
         console.log(`I am in place-bid and the values are: ${bookingId}, ${bidAmount}, ${userId}`);
         const booking = await checkValueInModel(Booking, "id", bookingId);
@@ -79,7 +83,16 @@ const initBidSocket = (io) => {
             name: user.username || user.email || user.name,
 
           }
+        
           
+        });
+        console.log("New bid placed:", newBid);
+        console.log("The booking emit this data is",{
+          ...newBid.toJSON(),
+          user:{
+            id: user.id,
+            name: user.username || user.email || user.name,
+          }
         });
       } catch (err) {
         console.error(err);
@@ -91,20 +104,44 @@ const initBidSocket = (io) => {
     // Accept a bid
 socket.on("accept-bid", async ({ bidId, bookingId, userId }) => {
   try {
-    const bid = await checkValueInModel(Bid, "id", bidId);
-    if (!bid) return socket.emit("error", { message: "Bid not found" });
+    const bid = await Bid.findOne({
+  where: { id: bidId },
+  include: [{ model: Booking }]  // includes the booking with userId
+});
+if(!bidId || !bookingId || !userId){
+  console.log("Invalid data provided to accept-bid");
+  return socket.emit("error", { message: "Invalid data provided" });
+}
+
+if (!bid) return socket.emit("error", { message: "Bid not found" });
+
+
+if (!bid.Booking) return socket.emit("error", { message: "Associated booking not found" });
+console.log("THis is bid booking",bid.Booking);
+console.log("This is bid booking user id",bid.Booking.userId);
+console.log("This is user id",userId);
+
+// Prevent user from accepting their own bid (bidder = booking owner)
+if (bid.Booking.userId === userId) {
+  console.log("User attempted to accept their own bid.");
+  return socket.emit("error", { message: "You cannot accept your own bid" });
+}
 
     const booking = await checkValueInModel(Booking, "id", bookingId);
+    console.log("This is booking",booking?true:false);
     if (!booking) return socket.emit("error", { message: "Booking not found" });
 
-    // Only service provider can accept
-    const sps = await ServiceProviderServices.findByPk(booking.serviceProviderServiceId);
-    if (!sps || sps.serviceProviderId !== userId) {
-      return socket.emit("error", { message: "Only the service provider can accept bids." });
+    // Prevent user from accepting their own bid
+    console.log("The iser id is",userId);
+    console.log("The bid user id is",bid.userId);
+    if (bid.userId === userId) {
+      console.log("User attempted to accept their own bid.");
+      return socket.emit("error", { message: "You cannot accept your own bid." });
     }
 
     // ✅ Update booking status
-    booking.status = "accepted";
+    booking.status = "confirmed";
+    console.log("This is booking after status change",booking);
     await booking.save();
 
     // ✅ Accept chosen bid
@@ -124,7 +161,6 @@ socket.on("accept-bid", async ({ bidId, bookingId, userId }) => {
       user: user ? { id: user.id, name: user.name || user.username || user.email } : null,
     };
 
-    // Emit both booking + accepted bid to room
     io.to(`booking-${bookingId}`).emit("bid-accepted", {
       bookingId,
       bookingStatus: booking.status,

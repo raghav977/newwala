@@ -110,15 +110,16 @@ const verifyOtpForRegistration = async(req,res,next)=>{
 
 const registerUser = async(req,res,next)=>{
     try{
-        const {name, email,username, password, primary_address, secondary_address} = req.body;
-        if(!fieldsValidation(name,username, email, password,primary_address,secondary_address)){
-            return responses.badRequest(res,{}, "Name, Email, Username, Password, Primary Address, and Secondary Address are required");
+        console.log("this is request body", req.body);
+        const {name, email,username, password, municipal_code} = req.body;
+        if(!fieldsValidation(name,username, email, password,municipal_code)){
+            return responses.badRequest(res,{}, "Name, Email, Username, Password, and Municipal Code are required");
         }
         const emailFound = await checkEmailExists(email);
         if(emailFound){
             return responses.conflict(res,{}, "Email already registered. Please login or use a different email.");
         }
-        const newUser = await userServices.createUser({name, email, username, password, primary_address, secondary_address});
+        const newUser = await userServices.createUser({name, email, username, password, municipal_code});
         const assignRole = await userServices.assignRoleToUser(newUser.id, "Service_Seeker");
         if(!newUser){
             return responses.serverError(res,{}, "Failed to create user. Please try again.");
@@ -286,6 +287,26 @@ const deleteUserAccount = async(req,res,next)=>{
         console.error("Error in deleteUserAccount:", err);
         return responses.serverError(res, {}, "An error occurred. Please try again later.");
     }
+}
+
+const changeUserStatusBlockUnblock = async(req,res,next)=>{
+    const userId = req.params.userId;
+    console.log("This is userId and action", userId, req.params.action);
+    const action = req.params.action;
+    const user = await userServices.getUserById(userId);
+    console.log("This is user in block/unblock", user);
+    if(!user) throw new Error("User not found");
+    if(action === "block"){
+        user.is_active = false;
+    }
+    else if(action === "unblock"){
+        user.is_active = true;
+    }
+    else{
+        throw new Error("Invalid action");
+    }
+    await user.save();
+    return user;
 }
 
 
@@ -463,5 +484,6 @@ module.exports = {
     logoutOtherSessions,
     registerAdmin,
     aboutGharbeti,
-    aboutServiceProvider
+    aboutServiceProvider,
+    changeUserStatusBlockUnblock
 }

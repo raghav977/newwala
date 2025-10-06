@@ -20,6 +20,10 @@ const ServiceImages = require("../models/ServiceImages");
 const ServiceLocation = require("../models/Location");
 const ServiceSchedules = require("../models/Schedule");
 
+const Province = require("../models/Provinces");
+const District = require("../models/Districts");
+const Municipal = require("../models/Municipal");
+
 
 
 
@@ -136,12 +140,22 @@ Package.hasMany(Booking, { foreignKey: "packageId" });
 Booking.belongsTo(Package,{foreignKey:"packageId"});
 
 
+// province district and municpal relations
+
+District.hasMany(Municipal, { foreignKey:'district_code' });
+Municipal.belongsTo(District, { foreignKey:'district_code' });
+
+// Optional: Municipal → User
+User.belongsTo(Municipal, { foreignKey: 'municipal_code' });
+Municipal.hasMany(User, { foreignKey: 'municipal_code' });
 
 
 
+Province.hasMany(District, { foreignKey: 'province_code' });
+District.belongsTo(Province, { foreignKey: 'province_code' });
 
 
-// ================= Sync Database =================
+
 const syncDatabase = async () => {
   try {
     await sequelize.authenticate();
@@ -149,7 +163,15 @@ const syncDatabase = async () => {
     await sequelize.sync({ alter:  false});
     console.log("✅ Database synced");
   } catch (err) {
-    console.error("❌ Database sync error:", err.message);
+    // Log detailed error info to help track down which SQL/index failed
+    console.error("❌ Database sync error:", err && err.message ? err.message : err);
+    if (err && err.stack) console.error(err.stack);
+    // Sequelize wraps DB errors in err.original or err.parent depending on version
+    if (err && (err.original || err.parent)) {
+      const orig = err.original || err.parent;
+      console.error('DB error details:', orig);
+      if (orig.sql) console.error('Failed SQL:', orig.sql);
+    }
   }
 };
 

@@ -7,9 +7,12 @@ const User = require("../models/User");
 const bcrypt = require("bcrypt");
 
 const getUserById = async(id)=>{
-    const user = await User.findByPk(id,{
+    console.log("Fetching user by ID:", id);
+    const user = await User.findOne({
+        where: { id },
         attributes:{exclude:["password"]}
     });
+    console.log("User found by ID:", user);
     return user;
 }
 
@@ -20,6 +23,7 @@ const getUserByEmail = async(email)=>{
 }
 
 const createUser = async(userData)=>{
+
     if(!userData.username){
         userData.username = userData.email.split("@")[0] + Math.floor(Math.random()*1000);
     }

@@ -79,8 +79,11 @@ const createBooking = async(req,res,next)=>{
     // const numberwala = 
     if(bidAmount){
         const {valid,message} = bidNumberValidation(bidAmount);
+        console.log("This is valid",valid)
+        console.log("This is message",message)
         
         if(!valid){
+            console.log("Bid amount validation failed:", message);
             return responses.badRequest(res,message);
         }
     }
@@ -88,8 +91,10 @@ const createBooking = async(req,res,next)=>{
 
     // if(user.id==serviceProviderService.serviceProviderId){
     const serviceProvider = await checkServiceProviderFromUserId(user.id)
+    console.log("This is service provider",serviceProvider);
 
     if(serviceProvider && serviceProvider.id === serviceProviderService.serviceProviderId){
+      console.log("You cannot book your own service.");
         return responses.badRequest(res,"You cannot book your own service.");
     }
 
@@ -162,6 +167,7 @@ const createBooking = async(req,res,next)=>{
         });
     }
     await transaction.commit();
+    console.log("This is new booking",newBooking);
     return responses.created(res, {newBooking, newBid}, "Booking created successfully.");
 }
 catch(err){
@@ -264,5 +270,76 @@ if (req.query.serviceProviderServiceId) {
     }
   }
 }
+/**
+ * Cancel a booking.
+ * Accepts bookingId from req.params.bookingId OR req.body.bookingId.
+ * Only the booking owner (booking.userId) may cancel.
+ */
+const cancelBooking = async (req, res, next) => {
+  try {
+    const user = req.user; // should be set by your auth middleware
+    const rawBookingId = req.params?.bookingId ?? req.body?.bookingId;
 
-module.exports = {createBooking,setSocketInstance,getProviderBookings,ProviderBookingController};
+    if (!rawBookingId) {
+      return responses.badRequest(res, "Booking ID is required");
+    }
+
+    const bookingId = Number(rawBookingId);
+    if (!Number.isInteger(bookingId) || bookingId <= 0) {
+      return responses.badRequest(res, "Invalid booking ID");
+    }
+
+    const booking = await checkValueInModel(Booking, "id", bookingId);
+    if (!booking) {
+      return responses.notFound(res, "Booking not found");
+    }
+
+    // Ensure we have an authenticated user
+    if (!user || !user.id) {
+      return responses.forbidden(res, "Authentication required");
+    }
+
+    // Compare IDs as strings to avoid number/string mismatches
+    if (String(booking.userId) !== String(user.id)) {
+      return responses.forbidden(res, "You can only cancel your own bookings");
+    }
+
+    const currentStatus = String(booking.status || "").toLowerCase();
+
+    if (currentStatus === "cancelled") {
+      return responses.badRequest(res, "Booking is already cancelled");
+    }
+
+    // Only allow cancellation when booking is in pending state
+    if (currentStatus !== "pending") {
+      return responses.badRequest(res, "Only pending bookings can be cancelled");
+    }
+
+    booking.status = "cancelled";
+    await booking.save();
+
+    // Optional: emit a socket event so other clients update in realtime.
+    // If you use socket.io and have registered it on app (e.g. req.app.get('io')),
+    // uncomment and adapt the block below:
+    /*
+    try {
+      const io = req.app?.get('io');
+      if (io) {
+        io.to(`booking-${bookingId}`).emit("booking-updated", {
+          bookingId,
+          status: booking.status,
+        });
+      }
+    } catch (emitErr) {
+      console.error("Failed to emit booking-updated:", emitErr);
+    }
+    */
+
+    return responses.success(res, booking, "Booking cancelled successfully");
+  } catch (err) {
+    console.error("Error in cancelBooking:", err);
+    return responses.serverError(res, "An error occurred while cancelling the booking.");
+  }
+};
+
+module.exports = {createBooking,setSocketInstance,getProviderBookings,ProviderBookingController,cancelBooking};

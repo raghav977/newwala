@@ -34,12 +34,6 @@ const User = sequelize.define('User', {
         allowNull: true,
         defaultValue: process.env.DEFAULT_PROFILE_PIC || '/images/default-profile.jpg'
     },
-    primary_address: {
-        type: DataTypes.STRING
-    },
-    secondary_address: {
-        type: DataTypes.STRING
-    },
     is_active: {
         type: DataTypes.BOOLEAN,
         defaultValue: true
@@ -47,7 +41,7 @@ const User = sequelize.define('User', {
     name:{
         type: DataTypes.STRING,
         allowNull: true,
-    }
+    },
 }, {
     paranoid: true, 
     timestamps: true 
