@@ -6,7 +6,7 @@ const {DataTypes} = require("sequelize");
 const ServiceImages = sequelize.define("ServiceImages",{
     image_path:{
         type: DataTypes.STRING,
-        allowNull: false,
+        allowNull: true,
     }
 });
 

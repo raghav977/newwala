@@ -9,4 +9,6 @@ router.get('/districts/:province_code', addressController.fetchDistrictsByProvin
 
 router.get('/municipals/:district_code', addressController.fetchMunicipalsByDistrict);
 
+
+router.get('/locations', addressController.fetchLocation);
 module.exports = router;

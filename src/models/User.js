@@ -42,6 +42,16 @@ const User = sequelize.define('User', {
         type: DataTypes.STRING,
         allowNull: true,
     },
+    municipal_code: {
+      type: DataTypes.INTEGER,
+      allowNull: true,
+      references: {
+        model: 'municipals', // table name
+        key: 'municipal_code'          // referenced column in municipals table
+      },
+      onUpdate: 'CASCADE',
+      onDelete: 'SET NULL'
+    }
 }, {
     paranoid: true, 
     timestamps: true 

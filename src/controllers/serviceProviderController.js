@@ -27,63 +27,134 @@ class ServiceProviderServiceController extends BaseController{
     // fetchserviceprovideronlytitle,rate,description,status,createdat,updatedat,location,id
 
   async listOnlySpecificFields(req, res) {
-    console.log("Inside listOnlySpecificFields method");
-    try {
-        console.log("Query parameters received:", req.query);
-        const { search, filter, page, limit, orderBy, orderDirection } = req.query;
+  console.log("🌍 Inside public listOnlySpecificFields method");
+  try {
+    console.log("Query parameters received:", req.query);
 
-        const whereClause = {};
-        if (search) {
-            whereClause[Op.or] = this.searchFields.map(field => ({
-                [field]: { [Op.iLike]: `%${search}%` }
-            }));
-        }
+    const {
+      search,
+      filter,
+      page,
+      limit,
+      orderBy,
+      orderDirection,
+      minPrice,
+      maxPrice,
+      latitude,
+      longitude,
+      radius, // in km
+    } = req.query;
 
-        console.log("Filter received:", filter);
-        if (filter) {
-            const filterObj = JSON.parse(filter);
-            Object.keys(filterObj).forEach(key => {
-                if (this.filterFields.includes(key)) {
-                    whereClause[key] = filterObj[key];
-                }
-            });
-        }
+    const whereClause = {};
 
-        const offset = page && limit ? (parseInt(page) - 1) * parseInt(limit) : 0;
-        const finalLimit = limit ? parseInt(limit) : this.defaultLimit;
-        const order = orderBy && orderDirection ? [[orderBy, orderDirection.toUpperCase()]] : [["createdAt", "DESC"]];
+    // 🔍 Text search (on allowed fields)
+    if (search) {
+      whereClause[Op.or] = this.searchFields.map((field) => ({
+        [field]: { [Op.iLike]: `%${search}%` },
+      }));
+    }
 
-        const { count, rows } = await this.model.findAndCountAll({
-    where: whereClause,
-    limit: finalLimit,
-    offset: offset,
-    order: order,
-    attributes: ["id", "rate", "status", "createdAt", "updatedAt"],
-    include: [
+    // 🎯 JSON-based filters (status, serviceId, etc.)
+    if (filter) {
+      try {
+        const filterObj = JSON.parse(filter);
+        Object.keys(filterObj).forEach((key) => {
+          if (this.filterFields.includes(key)) {
+            whereClause[key] = filterObj[key];
+          }
+        });
+      } catch (e) {
+        console.warn("⚠️ Invalid filter JSON:", e.message);
+      }
+    }
+
+    // 💰 Price range filter
+    if (minPrice || maxPrice) {
+      whereClause.rate = {};
+      if (minPrice) whereClause.rate[Op.gte] = parseFloat(minPrice);
+      if (maxPrice) whereClause.rate[Op.lte] = parseFloat(maxPrice);
+    }
+
+    // 📍 Location filter using Haversine formula
+    let locationWhere = {};
+    if (latitude && longitude && radius) {
+      const { literal } = require("sequelize");
+
+      const distanceFormula = literal(`
+        (6371 * acos(
+          cos(radians(${latitude})) 
+          * cos(radians(latitude)) 
+          * cos(radians(longitude) - radians(${longitude})) 
+          + sin(radians(${latitude})) 
+          * sin(radians(latitude))
+        )) <= ${radius}
+      `);
+
+      locationWhere = distanceFormula;
+    }
+
+    // 📄 Pagination + sorting
+    const offset =
+      page && limit ? (parseInt(page) - 1) * parseInt(limit) : 0;
+    const finalLimit = limit ? parseInt(limit) : this.defaultLimit;
+    const order =
+      orderBy && orderDirection
+        ? [[orderBy, orderDirection.toUpperCase()]]
+        : [["createdAt", "DESC"]];
+
+    // ⚙️ Fetch data
+    const { count, rows } = await this.model.findAndCountAll({
+      where: whereClause,
+      limit: finalLimit,
+      offset: offset,
+      order: order,
+      attributes: ["id", "rate", "status", "createdAt", "updatedAt"],
+      include: [
         {
-            model: Service,
-            attributes: ["name", "package_enabled"],
+          model: Service,
+          attributes: ["id", "name", "package_enabled"],
         },
         {
-            model: ServiceLocation,
-            attributes: ["id", "address", "city", "ward", "latitude", "longitude"]
-        }
-    ]
-});
+          model: ServiceLocation,
+          attributes: [
+            "id",
+            "address",
+            "city",
+            "ward",
+            "latitude",
+            "longitude",
+          ],
+          ...(latitude && longitude && radius
+            ? { where: locationWhere }
+            : {}),
+        },
+        {
+          model: ServiceImages,
+          attributes: ["image_path"],
+        },
+      ],
+    });
 
-        // Return in summary format
-        return responses.success(res, {
-            total: count,
-            limit: finalLimit,
-            offset: offset,
-            results: rows
-        }, "Service providers fetched successfully");
-
-    } catch (err) {
-        console.error("Error in listing service providers:", err);
-        return responses.serverError(res, "An error occurred while fetching service providers.");
-    }
+    // ✅ Return public-friendly format
+    return responses.success(
+      res,
+      {
+        total: count,
+        limit: finalLimit,
+        offset: offset,
+        results: rows,
+      },
+      "Public services fetched successfully"
+    );
+  } catch (err) {
+    console.error("❌ Error in public listOnlySpecificFields:", err);
+    return responses.serverError(
+      res,
+      "An error occurred while fetching public services."
+    );
+  }
 }
+
 
 
 

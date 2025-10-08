@@ -8,6 +8,8 @@ const Otp = require("../models/Otp");
 const ServiceProvider = require("../models/ServiceProvider");
 const Gharbeti = require("../models/Gharbeti");
 const RoomImages = require("../models/RoomImages");
+// const ServiceProviderServiceLocation = require("../models/ServiceProviderServiceLocation");
+
 
 
 const Service = require("../models/Services");
@@ -97,6 +99,16 @@ ServiceProviderService.hasMany(ServiceImages, { foreignKey: "serviceProviderServ
 ServiceImages.belongsTo(ServiceProviderService, { foreignKey: "serviceProviderServiceId" });
 
 // ===== ServiceProviderService -> Location =====
+// ServiceProviderService.belongsToMany(ServiceLocation, {
+//   through: ServiceProviderServiceLocation,
+//   foreignKey: "serviceProviderServiceId",
+// });
+
+// ServiceLocation.belongsToMany(ServiceProviderService, {
+//   through: ServiceProviderServiceLocation,
+//   foreignKey: "locationId",
+// });
+
 ServiceProviderService.hasMany(ServiceLocation, { foreignKey: "serviceProviderServiceId" });
 ServiceLocation.belongsTo(ServiceProviderService, { foreignKey: "serviceProviderServiceId" });
 

@@ -1,9 +1,14 @@
+const { Op, literal, where: seqWhere } = require("sequelize");
+
 const { ServiceProviderService, ServiceLocation, ServiceSchedules, ServiceImages, Package } = require("../database/relation");
 const responses = require("../http/response");
 const ServiceProvider = require("../models/ServiceProvider");
 const Service = require("../models/Services");
 const { addServiceProivderService, getMyServices } = require("../services/servicesd");
 const BaseController = require("./baseController");
+
+
+const {getDistanceInKm} = require("../helper_functions/distance_calculation");
 
 
 const addProviderService = async(req,res,next)=>{
@@ -68,106 +73,138 @@ class GetService extends BaseController {
 
   
   async list(req, res) {
-    try {
-      const user = req.user;
+  try {
+    const user = req.user;
 
-      
-      const serviceProvider = await ServiceProvider.findOne({
-        where: { userId: user.id },
-      });
+    console.log("User object in GetService controller is:", user);
 
-      if (!serviceProvider) {
-        return res.status(404).json({
-          success: false,
-          message:
-            "Service Provider not found for this user. Please register as Service Provider.",
-        });
-      }
+    const serviceProvider = await ServiceProvider.findOne({
+      where: { userId: user.id },
+    });
 
-      
-      const limit = parseInt(req.query.limit) || this.defaultLimit;
-      const offset = parseInt(req.query.offset) || 0;
-      const search = req.query.search || null;
-      const ordering = req.query.ordering || null;
+    console.log("Service provider found:", serviceProvider);
 
-      
-      const where = { serviceProviderId: serviceProvider.id };
-
-      
-      if (search && this.searchFields.length > 0) {
-        where[Op.or] = this.searchFields.map((field) => ({
-          [field]: { [Op.like]: `%${search}%` },
-        }));
-      }
-
-      
-      this.filterFields.forEach((field) => {
-        if (req.query[field]) {
-          where[field] = req.query[field];
-        }
-      });
-
-      // Ordering
-      let order = this.defaultOrder;
-      if (ordering) {
-        const orderFields = ordering.split(",");
-        order = orderFields.map((field) =>
-          field.startsWith("-")
-            ? [field.substring(1), "DESC"]
-            : [field, "ASC"]
-        );
-      }
-
-      // Fetch data
-      const { count, rows } = await this.model.findAndCountAll({
-        where,
-        limit,
-        offset,
-        order,
-        include: [
-          {
-            model: Service,
-            attributes: ["name", "package_enabled"],
-          },
-          {
-            model: ServiceLocation,
-            attributes: ["address"],
-          },
-          {
-            model:ServiceImages,
-            attributes: ["image_path"],
-
-          },
-          {
-            model:Package,
-            attributes: ["id", "name", "price", "description"],
-          },
-          {
-            model: ServiceSchedules,
-            attributes: ["day_of_week", "start_time", "end_time"],
-          },
-        ],
-      });
-
-      // Response
-      return res.status(200).json({
-        success: true,
-        message: "Services fetched successfully",
-        total: count,
-        limit,
-        offset,
-        next: offset + limit < count ? offset + limit : null,
-        previous: offset - limit >= 0 ? offset - limit : null,
-        results: rows,
-      });
-    } catch (err) {
-      console.error("Error fetching service provider services:", err);
-      return res.status(500).json({
+    if (!serviceProvider) {
+      return res.status(404).json({
         success: false,
-        message: process.env.NODE_ENV === "development" ? err.message : "Internal server error",
+        message: "Service Provider not found for this user.",
       });
     }
+
+    const limit = parseInt(req.query.limit) || this.defaultLimit;
+    const offset = parseInt(req.query.offset) || 0;
+    const search = req.query.search || null;
+    const ordering = req.query.ordering || null;
+    const minPrice = req.query.minPrice ? parseFloat(req.query.minPrice) : null;
+    const maxPrice = req.query.maxPrice ? parseFloat(req.query.maxPrice) : null;
+    const latitude = req.query.latitude ? parseFloat(req.query.latitude) : null;
+    const longitude = req.query.longitude ? parseFloat(req.query.longitude) : null;
+    const radius = req.query.radius ? parseFloat(req.query.radius) : null; 
+
+    const where = { serviceProviderId: serviceProvider.id };
+
+    // 🔍 Text search
+    if (search && this.searchFields.length > 0) {
+      where[Op.or] = this.searchFields.map((field) => ({
+        [field]: { [Op.like]: `%${search}%` },
+      }));
+    }
+
+   
+    this.filterFields.forEach((field) => {
+      if (req.query[field]) {
+        where[field] = req.query[field];
+      }
+    });
+
+    
+    if (minPrice !== null || maxPrice !== null) {
+      where.rate = {};
+      if (minPrice !== null) where.rate[Op.gte] = minPrice;
+      if (maxPrice !== null) where.rate[Op.lte] = maxPrice;
+    }
+
+   
+    let locationFilter = {};
+    if (latitude && longitude && radius) {
+      const { fn, col, literal } = require("sequelize");
+      
+      const distanceQuery = literal(`
+        (6371 * acos(
+          cos(radians(${latitude}))
+          * cos(radians(latitude))
+          * cos(radians(longitude))
+          * cos(radians(${longitude}))
+          + sin(radians(${latitude}))
+          * sin(radians(latitude))
+        ))
+      `);
+
+      locationFilter = {
+        [Op.and]: fn("", distanceQuery),
+      };
+    }
+
+    // 🧾 Ordering
+    let order = this.defaultOrder;
+    if (ordering) {
+      const orderFields = ordering.split(",");
+      order = orderFields.map((field) =>
+        field.startsWith("-")
+          ? [field.substring(1), "DESC"]
+          : [field, "ASC"]
+      );
+    }
+
+    // 🔄 Fetch data
+    const { count, rows } = await this.model.findAndCountAll({
+      where,
+      limit,
+      offset,
+      order,
+      include: [
+        {
+          model: Service,
+          attributes: ["name", "package_enabled"],
+        },
+        {
+          model: ServiceLocation,
+          attributes: ["address", "latitude", "longitude"],
+        },
+        {
+          model: ServiceImages,
+          attributes: ["image_path"],
+        },
+        {
+          model: Package,
+          attributes: ["id", "name", "price", "description"],
+        },
+        {
+          model: ServiceSchedules,
+          attributes: ["day_of_week", "start_time", "end_time"],
+        },
+      ],
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: "Services fetched successfully",
+      total: count,
+      limit,
+      offset,
+      next: offset + limit < count ? offset + limit : null,
+      previous: offset - limit >= 0 ? offset - limit : null,
+      results: rows,
+    });
+  } catch (err) {
+    console.error("Error fetching service provider services:", err);
+    return res.status(500).json({
+      success: false,
+      message: process.env.NODE_ENV === "development" ? err.message : "Internal server error",
+    });
   }
+}
+
 }
 
 
@@ -200,116 +237,185 @@ class GetServicePictureTitle extends BaseController {
     });
   }
 
-  async list(req, res) {
-    try {
-      const limit = parseInt(req.query.limit) || this.defaultLimit;
-      const offset = parseInt(req.query.offset) || 0;
-      const search = req.query.search || null;
-      const ordering = req.query.ordering || null;
+async list(req, res) {
+  try {
+    console.log("🌍 Public GetServicePictureTitle list called");
+    console.log("Request query parameters:", req.query);
 
-      const where = {};
+    const limit = parseInt(req.query.limit) || this.defaultLimit;
+    const offset = parseInt(req.query.offset) || 0;
+    const search = req.query.search || null;
+    const ordering = req.query.ordering || null;
+    const minPrice = req.query.minPrice ? parseFloat(req.query.minPrice) : null;
+    const maxPrice = req.query.maxPrice ? parseFloat(req.query.maxPrice) : null;
+    const serviceId = req.query.serviceId ? parseInt(req.query.serviceId) : null;
+    const latitude = req.query.latitude ? parseFloat(req.query.latitude) : null;
+    const longitude = req.query.longitude ? parseFloat(req.query.longitude) : null;
+    const radius = req.query.radius ? parseFloat(req.query.radius) : null; // in km
 
-      // Search
-      if (search && this.searchFields.length > 0) {
-        where[Op.or] = this.searchFields.map((field) => ({
-          [field]: { [Op.like]: `%${search}%` },
-        }));
-      }
+    const where = {};
 
-      // Filters
-      this.filterFields.forEach((field) => {
-        if (req.query[field]) {
-          where[field] = req.query[field];
-        }
-      });
-
-      // Ordering
-      let order = this.defaultOrder;
-      if (ordering) {
-        const orderFields = ordering.split(",");
-        order = orderFields.map((field) =>
-          field.startsWith("-") ? [field.substring(1), "DESC"] : [field, "ASC"]
-        );
-      }
-
-      // Fetch
-      const { count, rows } = await this.model.findAndCountAll({
-        where,
-        limit,
-        offset,
-        order,
-        include: [
-          {
-            model: Service,
-            attributes: ["name", "package_enabled"],
-          },
-          {
-            model: ServiceImages,
-            attributes: ["image_path"],
-            limit: 1, // only first image for list
-          },
-        ],
-      });
-
-      return res.status(200).json({
-        success: true,
-        message: "Services fetched successfully",
-        total: count,
-        limit,
-        offset,
-        next: offset + limit < count ? offset + limit : null,
-        previous: offset - limit >= 0 ? offset - limit : null,
-        results: rows,
-      });
-    } catch (error) {
-      console.error("Error fetching service picture titles:", error);
-      return res.status(500).json({
-        success: false,
-        message: "Internal server error",
-      });
+    // 🔍 Text search
+    if (search && this.searchFields.length > 0) {
+      where[Op.or] = this.searchFields.map((field) => ({
+        [field]: { [Op.like]: `%${search}%` },
+      }));
     }
+
+    // 🎯 Filtering by category (serviceId)
+    if (serviceId) {
+      where.serviceId = serviceId;
+    }
+
+    // 💰 Price range filter
+    if (minPrice !== null || maxPrice !== null) {
+      where.rate = {};
+      if (minPrice !== null) where.rate[Op.gte] = minPrice;
+      if (maxPrice !== null) where.rate[Op.lte] = maxPrice;
+    }
+
+    // 📍 Location-based filtering
+    let locationFilter = null;
+
+    if (latitude && longitude && radius) {
+      const distanceQuery = literal(`
+        (6371 * acos(
+          cos(radians(${latitude})) 
+          * cos(radians(latitude)) 
+          * cos(radians(longitude) - radians(${longitude})) 
+          + sin(radians(${latitude})) 
+          * sin(radians(latitude))
+        ))
+      `);
+
+      locationFilter = seqWhere(distanceQuery, { [Op.lte]: radius });
+    }
+
+    // 🧾 Ordering (default: DESC by createdAt)
+    let order = this.defaultOrder;
+    if (ordering) {
+      const orderFields = ordering.split(",");
+      order = orderFields.map((field) =>
+        field.startsWith("-")
+          ? [field.substring(1), "DESC"]
+          : [field, "ASC"]
+      );
+    }
+
+    // 🔄 Fetch data
+    const { count, rows } = await this.model.findAndCountAll({
+      where,
+      limit,
+      offset,
+      order,
+      include: [
+        {
+          model: Service,
+          attributes: ["id", "name", "package_enabled"],
+        },
+        {
+          model: ServiceLocation,
+          attributes: ["address", "latitude", "longitude"],
+          ...(locationFilter ? { where: locationFilter } : {}),
+        },
+        {
+          model: ServiceImages,
+          attributes: ["image_path"],
+        },
+        {
+          model: Package,
+          attributes: ["id", "name", "price", "description"],
+        },
+        {
+          model: ServiceSchedules,
+          attributes: ["day_of_week", "start_time", "end_time"],
+        },
+      ],
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: "Public services fetched successfully",
+      total: count,
+      limit,
+      offset,
+      next: offset + limit < count ? offset + limit : null,
+      previous: offset - limit >= 0 ? offset - limit : null,
+      results: rows,
+    });
+  } catch (err) {
+    console.error("❌ Error fetching public services:", err);
+    return res.status(500).json({
+      success: false,
+      message:
+        process.env.NODE_ENV === "development" ? err.message : "Internal server error",
+    });
   }
 }
 
 
-const fetchServiceDetailById = async(req,res,next)=>{
-    const serviceId = req.params.id;
-    try{
-        const serviceDetail = await ServiceProviderService.findOne({
-            where:{id:serviceId},
-            include:[
-                {
-                    model:Service,
-                    attributes:["name","package_enabled"],
-                },
-                {
-                    model:ServiceLocation,
-                    attributes:["address","city","ward","latitude","longitude"],
-                },
-                {
-                    model:ServiceSchedules,
-                    attributes:["id","day_of_week","start_time","end_time"],
-                },
-                {
-                    model:ServiceImages,
-                    attributes:["image_path"],
-                },
-                {
-                    model:Package,
-                    attributes:["name","price","description","includes","note"],
-                }
-            ]
-        });
-        if(!serviceDetail){
-            return responses.notFound(res, "Service not found");
-        }
-        return responses.success(res,{serviceDetail}, "Service details fetched successfully");
-    }
-    catch(err){
-        console.error("Error in fetchServiceDetailById controller:", err);
-        return responses.serverError(res, {}, "An error occurred while fetching service details.");
-    }
+
 }
+
+
+const fetchServiceDetailById = async (req, res, next) => {
+  const serviceId = req.params.id;
+  const { lat: customerLat, lon: customerLon } = req.query;
+  console.log("Query parameters received in fetchServiceDetailById:", req.query.lat);
+
+  console.log("Fetching service details for ID:", serviceId, "at customer location:", customerLat, customerLon);
+
+  try {
+    const serviceDetail = await ServiceProviderService.findOne({
+      where: { id: serviceId },
+      include: [
+        { model: Service, attributes: ["name", "package_enabled"] },
+        { model: ServiceLocation, attributes: ["address", "city", "ward", "latitude", "longitude", "radius"] },
+        { model: ServiceSchedules, attributes: ["id", "day_of_week", "start_time", "end_time"] },
+        { model: ServiceImages, attributes: ["image_path"] },
+        { model: Package, attributes: ["name","price","description","includes","note"] }
+      ]
+    });
+
+    if (!serviceDetail) {
+      return responses.notFound(res, "Service not found");
+    }
+
+    let locationsWithDistance = [];
+    let isAvailable = true;
+
+    if (customerLat && customerLon) {
+      locationsWithDistance = serviceDetail.ServiceLocations.map(loc => {
+        const distance = getDistanceInKm(
+          parseFloat(customerLat),
+          parseFloat(customerLon),
+          loc.latitude,
+          loc.longitude
+        );
+        return { ...loc.toJSON(), distance };
+      });
+
+      // Available if any location’s distance >= radius
+      isAvailable = locationsWithDistance.some(loc => loc.distance <= loc.radius);
+    } else {
+      locationsWithDistance = serviceDetail.ServiceLocations.map(loc => loc.toJSON());
+    }
+
+    return responses.success(res, {
+      serviceDetail: {
+        ...serviceDetail.toJSON(),
+        ServiceLocations: locationsWithDistance,
+        isAvailable, // ✅ added inside serviceDetail
+        availabilityMessage: isAvailable ? null : `This provider is not available in your location.`
+      }
+    }, "Service details fetched successfully");
+
+  } catch (err) {
+    console.error("Error in fetchServiceDetailById controller:", err);
+    return responses.serverError(res, {}, "An error occurred while fetching service details.");
+  }
+};
+
 
 
 

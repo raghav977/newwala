@@ -8,9 +8,11 @@ const bcrypt = require("bcrypt")
 // const sendMail = require("../utils/sendMail");
 const sendEmail = require("../services/emailService");
 
-const {checkEmailExists, fieldsValidation} = require("../services/validationServices")
+const {checkEmailExists, fieldsValidation, checkValueInModel} = require("../services/validationServices")
 const responses = require("../http/response");
 const client = require("../config/redis");
+const User = require("../models/User");
+const Municipal = require("../models/Municipal");
 
 
 // const requestOtpForRegistration = async(req,res,next)=>{
@@ -112,7 +114,12 @@ const registerUser = async(req,res,next)=>{
     try{
         console.log("this is request body", req.body);
         const {name, email,username, password, municipal_code} = req.body;
-        if(!fieldsValidation(name,username, email, password,municipal_code)){
+        // check if that municipal_code exists in the database
+        const municipalCodeExists = await checkValueInModel(Municipal, "municipal_code", municipal_code);
+        if(!municipalCodeExists){
+            return responses.badRequest(res,{}, "Invalid Municipal Code. Please enter a valid code.");
+        }
+        if(!fieldsValidation(name,username, email, password)){
             return responses.badRequest(res,{}, "Name, Email, Username, Password, and Municipal Code are required");
         }
         const emailFound = await checkEmailExists(email);

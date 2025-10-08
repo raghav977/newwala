@@ -941,6 +941,41 @@ try{
 
 }
 
+
+const seedLocaiton = async()=>{
+  try{
+    const locations = [
+      {
+        city:"Kathmandu",
+      },
+      {
+        city:"Lalitpur",
+      },
+      {
+        city:"Bhaktapur",
+      },
+      {
+        city:"Biratnagar",
+      },
+      {
+        city:"Itahari"
+      },
+      {
+        city:"Dharan"
+      }
+    ]
+
+    const ServiceLocation = require("../models/Location")
+
+    await ServiceLocation.bulkCreate(locations);
+    console.log('Location data seeded successfully');
+
+  }
+  catch(err){
+    console.error('Failed to seed location data:', err && err.message ? err.message : err);
+  }
+}
+
 // Run all seeds in order
 (async function runSeeds(){
   const ok = await seedDatabase();
@@ -949,6 +984,7 @@ try{
     process.exit(1);
   }
   await seedProvinces();
+  await seedLocaiton();
   console.log('All seeding finished');
   process.exit(0);
 })();

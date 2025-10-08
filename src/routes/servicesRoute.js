@@ -5,10 +5,11 @@ const {addProviderService, getServiceCategory, fetchMyServices, getAllServicesLi
 
 const {authMiddleware}= require("../middleware/authMiddleware");
 const {adminProviderMiddleware} = require("../middleware/adminProviderMiddleware");
+const serviceImagesUpload = require("../middleware/serviceImage");
 // authentication middleware
 
 // // adding the services
-router.post("/add",authMiddleware,adminProviderMiddleware, addProviderService);
+router.post("/add",authMiddleware,adminProviderMiddleware,serviceImagesUpload, addProviderService);
 
 // // get service categories
 

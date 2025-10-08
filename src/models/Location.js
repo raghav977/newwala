@@ -10,6 +10,7 @@ const ServiceLocation = sequelize.define("ServiceLocation", {
   ward: { type: DataTypes.STRING, allowNull: true },
   latitude: { type: DataTypes.FLOAT, allowNull: true },
   longitude: { type: DataTypes.FLOAT, allowNull: true },
+  radius: { type: DataTypes.FLOAT, allowNull: true },
 });
 
 module.exports = ServiceLocation;

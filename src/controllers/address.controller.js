@@ -2,6 +2,7 @@ const Province = require('../models/Provinces');
 const responses = require('../http/response');
 const District = require('../models/Districts');
 const Municipal = require('../models/Municipal');
+const ServiceLocation = require('../models/Location');
 
 const fetchProvinces = async (req, res, next) => {
     try {
@@ -51,8 +52,26 @@ const fetchMunicipalsByDistrict = async (req, res, next) => {
     }
 }
 
+
+// location part
+
+
+const fetchLocation = async (req, res, next) => {
+  try {
+    const locations = await ServiceLocation.findAll({
+      attributes: ['id', 'city'],
+    });
+
+    return responses.success(res, { locations }, "Locations fetched successfully");
+  } catch (err) {
+    console.error('Error fetching locations:', err);
+    return responses.serverError(res, "An error occurred while fetching locations.");
+  }
+};
+
 module.exports = {
     fetchProvinces,
     fetchDistrictsByProvince,
-    fetchMunicipalsByDistrict
+    fetchMunicipalsByDistrict,
+    fetchLocation
 };

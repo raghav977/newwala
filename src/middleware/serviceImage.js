@@ -37,7 +37,7 @@ const upload = multer({ storage, fileFilter });
 // Middleware function for multiple service images
 const serviceImagesUpload = (req, res, next) => {
   const uploadFields = upload.array("images", 5);
-
+  console.log("THis is files in middleware:", req.files);
   uploadFields(req, res, function (err) {
     if (err instanceof multer.MulterError) {
       console.error("Multer Error:", err);
