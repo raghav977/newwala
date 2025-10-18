@@ -67,7 +67,14 @@ class ServiceProviderServiceController extends BaseController{
         {
             model: ServiceLocation,
             attributes: ["id", "address", "city", "ward", "latitude", "longitude"]
+        },
+        {
+          model:ServiceImages,
+          attributes:["image_path"]
+
+
         }
+        
     ]
 });
 
